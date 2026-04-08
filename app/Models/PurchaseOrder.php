@@ -20,6 +20,9 @@ class PurchaseOrder extends Model
         'discount_amount',
         'total_amount',
         'status',
+        'paid_amount',
+        'payment_status',
+        'due_date',
         'notes',
     ];
 
@@ -30,6 +33,8 @@ class PurchaseOrder extends Model
         'tax_amount'      => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'total_amount'    => 'decimal:2',
+        'paid_amount'     => 'decimal:2',
+        'due_date'        => 'date',
     ];
 
     public function branch(): BelongsTo

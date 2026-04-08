@@ -51,9 +51,35 @@ class PurchaseOrdersTable
                         default     => $state,
                     }),
                 \Filament\Tables\Columns\TextColumn::make('total_amount')
-                    ->label('Grand Total')
+                    ->label('Total')
                     ->money('IDR')
-                    ->sortable(),
+                    ->sortable()
+                    ->summarize([
+                        \Filament\Tables\Columns\Summarizers\Sum::make()
+                            ->money('IDR')
+                            ->label('Total PO'),
+                    ]),
+                \Filament\Tables\Columns\TextColumn::make('paid_amount')
+                    ->label('Paid')
+                    ->money('IDR')
+                    ->sortable()
+                    ->summarize([
+                        \Filament\Tables\Columns\Summarizers\Sum::make()
+                            ->money('IDR')
+                            ->label('Total Paid'),
+                    ]),
+                \Filament\Tables\Columns\TextColumn::make('payment_status')
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'unpaid'  => 'danger',
+                        'partial' => 'warning',
+                        'paid'    => 'success',
+                    }),
+                \Filament\Tables\Columns\TextColumn::make('due_date')
+                    ->label('Due Date')
+                    ->date()
+                    ->sortable()
+                    ->color(fn ($record): string => $record->due_date && $record->due_date->isPast() && $record->payment_status !== 'paid' ? 'danger' : 'gray'),
                 \Filament\Tables\Columns\TextColumn::make('user.name')
                     ->label('Created By')
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -63,13 +89,11 @@ class PurchaseOrdersTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('status')
+                SelectFilter::make('payment_status')
                     ->options([
-                        'draft'     => 'Draft',
-                        'ordered'   => 'Ordered',
-                        'partial'   => 'Partially Received',
-                        'received'  => 'Fully Received',
-                        'cancelled' => 'Cancelled',
+                        'unpaid' => 'Unpaid',
+                        'partial' => 'Partial',
+                        'paid' => 'Paid',
                     ]),
             ])
             ->recordActions([

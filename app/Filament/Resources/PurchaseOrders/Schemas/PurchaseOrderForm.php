@@ -44,6 +44,9 @@ class PurchaseOrderForm
                             ])
                             ->required()
                             ->default('draft'),
+                        \Filament\Forms\Components\DatePicker::make('due_date')
+                            ->label('Payment Due Date')
+                            ->helperText('Tanggal jatuh tempo pembayaran ke supplier'),
                         \Filament\Forms\Components\Textarea::make('notes')
                             ->rows(3)
                             ->columnSpanFull(),
@@ -145,6 +148,31 @@ class PurchaseOrderForm
                             ->prefix('Rp')
                             ->disabled()
                             ->dehydrated(),
+                        \Filament\Forms\Components\TextInput::make('paid_amount')
+                            ->label('Paid Amount')
+                            ->numeric()
+                            ->prefix('Rp')
+                            ->default(0)
+                            ->reactive()
+                            ->afterStateUpdated(function ($state, callable $get, callable $set) {
+                                $total = $get('total_amount') ?? 0;
+                                if ($state >= $total && $total > 0) {
+                                    $set('payment_status', 'paid');
+                                } elseif ($state > 0) {
+                                    $set('payment_status', 'partial');
+                                } else {
+                                    $set('payment_status', 'unpaid');
+                                }
+                            }),
+                        \Filament\Forms\Components\Select::make('payment_status')
+                            ->label('Payment Status')
+                            ->options([
+                                'unpaid' => 'Unpaid',
+                                'partial' => 'Partial',
+                                'paid' => 'Paid',
+                            ])
+                            ->required()
+                            ->default('unpaid'),
                     ])->columns(2),
             ]);
     }
