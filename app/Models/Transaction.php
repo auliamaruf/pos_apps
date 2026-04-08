@@ -86,4 +86,11 @@ class Transaction extends Model
     {
         return $this->hasMany(TransactionItem::class);
     }
+
+    public function discounts(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(\App\Models\Discount::class, 'transaction_discounts')
+            ->withPivot('amount')
+            ->withTimestamps();
+    }
 }

@@ -9,6 +9,7 @@ use App\Models\PaymentMethod;
 use App\Models\Shift;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
+use App\Models\Discount;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,8 @@ class PointOfSale extends Page
     public $payment_method_id = '';
     public $paid_amount = 0;
     public $notes = '';
+    public $discount_code = '';
+    public $appliedDiscounts = [];
     public $activeShift = null;
     public $transactionIdForModal = null;
 
@@ -145,6 +148,50 @@ class PointOfSale extends Page
         })->toArray();
     }
 
+    public function applyDiscount()
+    {
+        if (empty($this->discount_code)) return;
+
+        $discount = Discount::where('code', $this->discount_code)
+            ->where('is_active', true)
+            ->where('branch_id', auth()->user()->branch_id)
+            ->first();
+
+        if (!$discount) {
+            Notification::make()->title('Invalid promo code')->danger()->send();
+            return;
+        }
+
+        if (!$discount->isValidForAmount($this->total)) {
+            Notification::make()->title('Requirements not met for this promo')->danger()->send();
+            return;
+        }
+
+        // Check if already applied
+        if (collect($this->appliedDiscounts)->contains('id', $discount->id)) {
+            Notification::make()->title('Promo already applied')->warning()->send();
+            return;
+        }
+
+        // Multi-discount stacking logic
+        if (!$discount->is_combinable || collect($this->appliedDiscounts)->contains('is_combinable', false)) {
+            $this->appliedDiscounts = [];
+            Notification::make()->title('Other promos removed as this one cannot be combined')->info()->send();
+        }
+
+        $this->appliedDiscounts[] = $discount->toArray();
+        $this->discount_code = '';
+        Notification::make()->title('Promo applied: ' . $discount->name)->success()->send();
+    }
+
+    public function removeDiscount($discountId)
+    {
+        $this->appliedDiscounts = collect($this->appliedDiscounts)
+            ->reject(fn($d) => $d['id'] == $discountId)
+            ->toArray();
+        Notification::make()->title('Promo removed')->info()->send();
+    }
+
     public function getTotalProperty()
     {
         return collect($this->cart)->sum(fn($item) => $item['price'] * $item['quantity']);
@@ -155,9 +202,30 @@ class PointOfSale extends Page
         return collect($this->cart)->sum(fn($item) => ($item['price'] * $item['quantity']) * ($item['tax_rate'] / 100));
     }
 
+    public function getDiscountTotalProperty()
+    {
+        if (empty($this->appliedDiscounts)) return 0;
+
+        $runningTotal = $this->total;
+        $totalDiscount = 0;
+
+        // Sort by priority to ensure safe calculation
+        $discounts = collect($this->appliedDiscounts)->sortBy('priority');
+
+        foreach ($discounts as $dData) {
+            $discountModel = new Discount($dData);
+            $amount = $discountModel->calculateDiscount($runningTotal);
+            $totalDiscount += $amount;
+            // Note: Decide if discounts reduce the base for next discount or not
+            // For now, they apply to the subtotal before tax to keep it simple
+        }
+
+        return $totalDiscount;
+    }
+
     public function getPayableAmountProperty()
     {
-        return $this->total + $this->tax_total;
+        return max(0, $this->total + $this->tax_total - $this->discountTotal);
     }
 
     public function getChangeAmountProperty()
@@ -193,12 +261,22 @@ class PointOfSale extends Page
                 'payment_method_id' => $this->payment_method_id,
                 'total_amount' => $this->total,
                 'tax_amount' => $this->tax_total,
+                'discount_amount' => $this->discountTotal,
                 'payable_amount' => $this->payable_amount,
                 'paid_amount' => (float)$this->paid_amount,
                 'change_amount' => $this->change_amount,
                 'status' => 'paid',
                 'notes' => $this->notes,
             ]);
+
+            // Save applied discounts
+            foreach ($this->appliedDiscounts as $dData) {
+                $discount = Discount::find($dData['id']);
+                $amount = $discount->calculateDiscount($this->total); // Recalculate for safety
+                
+                $transaction->discounts()->attach($discount->id, ['amount' => $amount]);
+                $discount->increment('used_count');
+            }
 
             foreach ($this->cart as $cartItem) {
                 TransactionItem::create([
@@ -219,7 +297,7 @@ class PointOfSale extends Page
 
             Notification::make()->title('Transaction successful')->success()->send();
             
-            $this->reset(['cart', 'customer_id', 'payment_method_id', 'paid_amount', 'notes']);
+            $this->reset(['cart', 'customer_id', 'payment_method_id', 'paid_amount', 'notes', 'appliedDiscounts', 'discount_code']);
             
             $this->transactionIdForModal = $transaction->id;
             $this->dispatch('open-modal', id: 'pdf-preview-modal');

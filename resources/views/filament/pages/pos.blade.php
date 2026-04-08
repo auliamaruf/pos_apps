@@ -148,6 +148,12 @@
                         <span>Tax</span>
                         <span class="font-medium">Rp {{ number_format($this->tax_total, 0, ',', '.') }}</span>
                     </div>
+                    @if($this->discountTotal > 0)
+                        <div class="flex justify-between text-danger-500 font-bold bg-danger-50 dark:bg-danger-900/10 px-2 py-1 rounded-lg">
+                            <span>Diskon</span>
+                            <span>- Rp {{ number_format($this->discountTotal, 0, ',', '.') }}</span>
+                        </div>
+                    @endif
                     <div class="flex justify-between items-center pt-2 border-t dark:border-gray-700">
                         <span class="text-base font-bold">Total Pay</span>
                         <span class="text-2xl font-black text-primary-600 tracking-tight">Rp {{ number_format($this->payable_amount, 0, ',', '.') }}</span>
@@ -173,6 +179,34 @@
                                 @endforeach
                             </x-filament::input.select>
                         </x-filament::input.wrapper>
+
+                        <div class="flex gap-2">
+                            <x-filament::input.wrapper class="flex-1">
+                                <x-filament::input
+                                    type="text"
+                                    placeholder="Enter Promo Code"
+                                    wire:model="discount_code"
+                                    wire:keydown.enter="applyDiscount"
+                                />
+                            </x-filament::input.wrapper>
+                            <x-filament::button wire:click="applyDiscount" color="gray" outline>
+                                Apply
+                            </x-filament::button>
+                        </div>
+
+                        @if(count($appliedDiscounts) > 0)
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                @foreach($appliedDiscounts as $discount)
+                                    <div class="inline-flex items-center gap-1.5 px-2 py-1 bg-success-50 dark:bg-success-900/20 text-success-700 dark:text-success-400 text-[10px] font-bold rounded-lg border border-success-100 dark:border-success-800 animate-in fade-in zoom-in duration-300">
+                                        <x-heroicon-m-ticket class="w-3 h-3" />
+                                        <span>{{ $discount['name'] }}</span>
+                                        <button wire:click="removeDiscount({{ $discount['id'] }})" class="hover:text-danger-500 transition-colors">
+                                            <x-heroicon-m-x-mark class="w-3 h-3" />
+                                        </button>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">
