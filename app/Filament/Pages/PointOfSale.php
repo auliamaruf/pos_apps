@@ -41,7 +41,7 @@ class PointOfSale extends Page
 
     public function mount()
     {
-        $this->checkShift();
+        return redirect()->route('pos.terminal');
     }
 
     public function checkShift()
